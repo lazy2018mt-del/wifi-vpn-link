@@ -195,7 +195,10 @@ fun MainScreen(
                 Card {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("排除 Wi-Fi 列表（命中不测也不启）", style = MaterialTheme.typography.titleMedium)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             OutlinedTextField(
                                 value = newSsid,
                                 onValueChange = { newSsid = it },
@@ -205,4 +208,90 @@ fun MainScreen(
                             )
                             FilledTonalButton(onClick = {
                                 val trimmed = newSsid.trim()
-                                if
+                                if (trimmed.isNotEmpty()) {
+                                    excludedSsids = excludedSsids + trimmed
+                                    prefs.setExcludedSsids(excludedSsids)
+                                    onExcludedChange(excludedSsids)
+                                    newSsid = ""
+                                }
+                            }) {
+                                Icon(Icons.Default.Add, contentDescription = null)
+                            }
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            excludedSsids.forEach { ssid ->
+                                InputChip(
+                                    selected = false,
+                                    onClick = {
+                                        excludedSsids = excludedSsids - ssid
+                                        prefs.setExcludedSsids(excludedSsids)
+                                        onExcludedChange(excludedSsids)
+                                    },
+                                    label = { Text(ssid) },
+                                    trailingIcon = { Icon(Icons.Default.Close, contentDescription = null) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Card {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("外观与壁纸取色", style = MaterialTheme.typography.titleMedium)
+                        val options = listOf(
+                            ThemeMode.SYSTEM to "跟随系统",
+                            ThemeMode.LIGHT to "浅色",
+                            ThemeMode.DARK to "深色"
+                        )
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            options.forEachIndexed { idx, (mode, label) ->
+                                SegmentedButton(
+                                    selected = themeMode == mode,
+                                    onClick = { onThemeChange(mode) },
+                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = options.size),
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Card {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("运行日志", style = MaterialTheme.typography.titleMedium)
+                        snapshot.logs.take(25).forEach { line ->
+                            Text(line, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showPicker) {
+        TilePickerSheet(
+            prefs = prefs,
+            tiles = prefs.allTiles(),
+            selectedId = selectedTile.id,
+            onSelect = { tile ->
+                prefs.setSelectedTileId(tile.id)
+                selectedTile = tile
+                showPicker = false
+                onTileAddedOrSelected()
+            },
+            onAddCustom = { comp, label ->
+                prefs.addCustomTile(comp, label)
+                val added = prefs.allTiles().last()
+                prefs.setSelectedTileId(added.id)
+                selectedTile = added
+                showPicker = false
+                onTileAddedOrSelected()
+            },
+            onDismiss = { showPicker = false }
+        )
+    }
+}
