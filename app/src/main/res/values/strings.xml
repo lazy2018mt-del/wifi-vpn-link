@@ -1,1 +1,4 @@
-
+<resources>
+    <string name="app_name">Wi-Fi VPN Link</string>
+    <string name="tile_label">Wi-Fi VPN 联动</string>
+</resources>
