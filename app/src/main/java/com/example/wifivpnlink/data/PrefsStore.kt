@@ -45,6 +45,23 @@ class PrefsStore(private val context: Context) {
 
     fun setThemeMode(mode: ThemeMode) = prefs.edit().putString("theme_mode", mode.name).apply()
 
+    fun getProbeUrl(): String =
+        prefs.getString("probe_url", DEFAULT_PROBE_URL)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: DEFAULT_PROBE_URL
+
+    fun setProbeUrl(url: String) {
+        val trimmed = url.trim()
+        if (trimmed.isEmpty()) return
+        val normalized = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            trimmed
+        } else {
+            "https://$trimmed"
+        }
+        prefs.edit().putString("probe_url", normalized).apply()
+    }
+
     fun getCustomTiles(): List<VpnTilePreset> {
         val raw = prefs.getString("custom_tiles", "[]") ?: "[]"
         return runCatching {
@@ -128,5 +145,9 @@ class PrefsStore(private val context: Context) {
                 isCustom = true
             )
         }.distinctBy { it.component }
+    }
+
+    companion object {
+        const val DEFAULT_PROBE_URL = "https://www.google.com"
     }
 }
