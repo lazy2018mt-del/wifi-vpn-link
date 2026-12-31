@@ -39,10 +39,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.wifivpnlink.data.PrefsStore
 import com.example.wifivpnlink.model.RuntimeSnapshot
 import com.example.wifivpnlink.model.ThemeMode
+import com.example.wifivpnlink.service.WifiMonitorService
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -56,9 +58,11 @@ fun MainScreen(
     onOnlyStopChanged: (Boolean) -> Unit,
     onTileAddedOrSelected: () -> Unit
 ) {
+    val context = LocalContext.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var excludedSsids by remember { mutableStateOf(prefs.getExcludedSsids()) }
     var newSsid by remember { mutableStateOf("") }
+    var probeUrlInput by remember { mutableStateOf(prefs.getProbeUrl()) }
     var onlyStopIfAppStarted by remember { mutableStateOf(prefs.getOnlyStopIfAppStarted()) }
     var showPicker by remember { mutableStateOf(false) }
     var selectedTile by remember { mutableStateOf(prefs.getSelectedTile()) }
@@ -103,17 +107,47 @@ fun MainScreen(
                             Switch(checked = snapshot.serviceRunning, onCheckedChange = { onToggleMonitor() })
                         }
                         Spacer(Modifier.height(8.dp))
+                        val reachable = snapshot.googleReachable
                         val probeText = when {
                             snapshot.excludedHit -> "已命中排除名单（跳过探测）"
-                            snapshot.googleReachable == null -> "尚未探测"
-                            snapshot.googleReachable -> "generate_204 可达"
-                            else -> "generate_204 不可达"
+                            reachable == null -> "尚未探测"
+                            reachable -> "目标可达"
+                            else -> "目标不可达"
                         }
                         Text(
                             "探测：$probeText  ·  VPN：${if (snapshot.vpnActive) "已连接" else "未连接"}",
                             style = MaterialTheme.typography.bodySmall
                         )
+                        Text("目标地址：${prefs.getProbeUrl()}", style = MaterialTheme.typography.bodySmall)
                         Text("最近动作：${snapshot.lastAction}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+
+            item {
+                Card {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("自定义连通性探测", style = MaterialTheme.typography.titleMedium)
+                        OutlinedTextField(
+                            value = probeUrlInput,
+                            onValueChange = { probeUrlInput = it },
+                            label = { Text("探测目标 URL") },
+                            placeholder = { Text(PrefsStore.DEFAULT_PROBE_URL) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            FilledTonalButton(onClick = {
+                                prefs.setProbeUrl(probeUrlInput)
+                                probeUrlInput = prefs.getProbeUrl()
+                                WifiMonitorService.probeNow(context)
+                            }) {
+                                Text("保存并立即检测")
+                            }
+                        }
                     }
                 }
             }
@@ -171,91 +205,4 @@ fun MainScreen(
                             )
                             FilledTonalButton(onClick = {
                                 val trimmed = newSsid.trim()
-                                if (trimmed.isNotEmpty()) {
-                                    excludedSsids = excludedSsids + trimmed
-                                    prefs.setExcludedSsids(excludedSsids)
-                                    onExcludedChange(excludedSsids)
-                                    newSsid = ""
-                                }
-                            }) {
-                                Icon(Icons.Default.Add, contentDescription = null)
-                            }
-                        }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            excludedSsids.forEach { ssid ->
-                                InputChip(
-                                    selected = false,
-                                    onClick = {
-                                        excludedSsids = excludedSsids - ssid
-                                        prefs.setExcludedSsids(excludedSsids)
-                                        onExcludedChange(excludedSsids)
-                                    },
-                                    label = { Text(ssid) },
-                                    trailingIcon = { Icon(Icons.Default.Close, contentDescription = null) }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            item {
-                Card {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("外观与壁纸取色", style = MaterialTheme.typography.titleMedium)
-                        val options = listOf(
-                            ThemeMode.SYSTEM to "跟随系统",
-                            ThemeMode.LIGHT to "浅色",
-                            ThemeMode.DARK to "深色"
-                        )
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            options.forEachIndexed { idx, (mode, label) ->
-                                SegmentedButton(
-                                    selected = themeMode == mode,
-                                    onClick = { onThemeChange(mode) },
-                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = options.size)
-                                ) {
-                                    Text(label)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            item {
-                Card {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("运行日志", style = MaterialTheme.typography.titleMedium)
-                        snapshot.logs.take(25).forEach { line ->
-                            Text(line, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (showPicker) {
-        TilePickerSheet(
-            prefs = prefs,
-            tiles = prefs.allTiles(),
-            selectedId = selectedTile.id,
-            onSelect = { tile ->
-                prefs.setSelectedTileId(tile.id)
-                selectedTile = tile
-                showPicker = false
-                onTileAddedOrSelected()
-            },
-            onAddCustom = { comp, label ->
-                prefs.addCustomTile(comp, label)
-                val added = prefs.allTiles().last()
-                prefs.setSelectedTileId(added.id)
-                selectedTile = added
-                showPicker = false
-                onTileAddedOrSelected()
-            },
-            onDismiss = { showPicker = false }
-        )
-    }
-}
+                                if
