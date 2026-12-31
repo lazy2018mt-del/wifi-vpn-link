@@ -14,8 +14,16 @@ class PrefsStore(private val context: Context) {
     private val prefs = context.getSharedPreferences("wifi_vpn_link_prefs", Context.MODE_PRIVATE)
 
     val builtInPresets: List<VpnTilePreset> = listOf(
-        VpnTilePreset("preset_1", "VPN 预设 1", "com.example.vpn1/.TileService"),
-        VpnTilePreset("preset_2", "VPN 预设 2", "com.example.vpn2/.TileService")
+        VpnTilePreset(
+            id = "preset_web3jsq",
+            fallbackName = "Web3加速器",
+            component = "com.web3jsq.web3jsq/com.web3jsq.web3jsq.VpnTileSerrvice"
+        ),
+        VpnTilePreset(
+            id = "preset_clash",
+            fallbackName = "Clash",
+            component = "com.follow.clash/com.follow.clash.TileService"
+        )
     )
 
     fun getExcludedSsids(): Set<String> =
